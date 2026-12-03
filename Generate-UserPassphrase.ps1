@@ -39,7 +39,7 @@
 # the .ps1 file itself can be Authenticode-signed via the "Sign PowerShell
 # script" VS Code task.
 
-$script:ScriptVersion = '1.0.0'
+$script:ScriptVersion = '1.1.0'
 
 # Set to $true to emit Information-level events to the Active Roles event
 # log (cache lifecycle and, if enabled in onGetEffectivePolicy, per-
@@ -382,11 +382,14 @@ function New-Password() {
     # .DESCRIPTION
     # Selects $NumberOfWords words from the EFF large wordlist using a
     # cryptographically secure uniform RNG, optionally title-cases them, and
-    # optionally appends a single random digit to one of the words. Words are
-    # joined with $WordSeparator and returned as a single string.
+    # optionally appends a single random digit to one of the words. When the
+    # joined result is shorter than $MinimumLength, further words are appended
+    # until it reaches that length. Words are joined with $WordSeparator and
+    # returned as a single string.
     #
     # .PARAMETER NumberOfWords
-    # Number of words in the passphrase. Defaults to 3.
+    # Minimum number of words in the passphrase. Defaults to 3. Further words
+    # are appended when needed to reach $MinimumLength.
     #
     # .PARAMETER WordSeparator
     # String placed between words. Defaults to '-'.
@@ -396,7 +399,13 @@ function New-Password() {
     #
     # .PARAMETER IncludeNumber
     # When $true (default), one random digit (0-9) is appended to one of the
-    # randomly chosen words.
+    # initially chosen words. Words added to meet $MinimumLength do not
+    # receive another digit.
+    #
+    # .PARAMETER MinimumLength
+    # Minimum character length of the finished passphrase, including the
+    # separator and the optional digit. Defaults to 0, which keeps exactly
+    # $NumberOfWords words. The maximum is 256, the Windows password limit.
     #
     # .PARAMETER WordListRefreshIntervalDays
     # Maximum age (in days) of the cached wordlist before it is re-downloaded
@@ -412,6 +421,8 @@ function New-Password() {
         [string]$WordSeparator = '-',
         [bool]$Capitalisation = $true,
         [bool]$IncludeNumber = $true,
+        [ValidateRange(0, 256)]
+        [int]$MinimumLength = 0,
         [ValidateRange(1, 365)]
         [int]$WordListRefreshIntervalDays = 30,
         [switch]$SkipWordListUpdate
@@ -429,7 +440,7 @@ function New-Password() {
 
     $effWords = Get-EffWordList -Path $WordListPath
     $wordCount = $effWords.Length
-    $words = New-Object string[] $NumberOfWords
+    $words = New-Object 'System.Collections.Generic.List[string]'
 
     for ($i = 0; $i -lt $NumberOfWords; $i++) {
         $idx = Get-SecureRandomInt -MaxExclusive $wordCount
@@ -437,13 +448,45 @@ function New-Password() {
         if ($Capitalisation) {
             $w = Get-TitleCaseWord -Word $w
         }
-        $words[$i] = $w
+        [void]$words.Add($w)
     }
 
     if ($IncludeNumber) {
-        $target = Get-SecureRandomInt -MaxExclusive $NumberOfWords
+        $target = Get-SecureRandomInt -MaxExclusive $words.Count
         $digit = Get-SecureRandomInt -MaxExclusive 10
         $words[$target] = $words[$target] + $digit.ToString([System.Globalization.CultureInfo]::InvariantCulture)
+    }
+
+    # EFF large-list words are 3-9 letters. The cap is sized from the
+    # shortest word so this loop is bounded and still guaranteed to reach
+    # MinimumLength. The digit is already on one of the original words.
+    $minWordLength = 3
+    $growth = $minWordLength + $WordSeparator.Length
+    $worstCase = ($NumberOfWords * $minWordLength) + (($NumberOfWords - 1) * $WordSeparator.Length)
+    if ($IncludeNumber) {
+        $worstCase++
+    }
+
+    $maxAdditional = 0
+    if ($MinimumLength -gt $worstCase) {
+        if ($growth -lt 1) {
+            throw "Cannot satisfy -MinimumLength $MinimumLength; each added word must increase the length."
+        }
+        $maxAdditional = [int][math]::Ceiling(($MinimumLength - $worstCase) / $growth)
+    }
+
+    $added = 0
+    while (($words -join $WordSeparator).Length -lt $MinimumLength) {
+        if ($added -ge $maxAdditional) {
+            throw "Could not reach -MinimumLength $MinimumLength after adding $added word(s)."
+        }
+        $idx = Get-SecureRandomInt -MaxExclusive $wordCount
+        $w = $effWords[$idx]
+        if ($Capitalisation) {
+            $w = Get-TitleCaseWord -Word $w
+        }
+        [void]$words.Add($w)
+        $added++
     }
 
     return ($words -join $WordSeparator)
@@ -480,7 +523,9 @@ function onGetEffectivePolicy($request) {
         return
     }
 
-    $newPwd = New-Password -NumberOfWords 3 -WordSeparator "-" -Capitalisation $true -IncludeNumber $true
+    # Match -MinimumLength to the domain or fine-grained password policy for
+    # these OUs. Further words are appended until that length is met.
+    $newPwd = New-Password -NumberOfWords 3 -WordSeparator "-" -Capitalisation $true -IncludeNumber $true -MinimumLength 14
 
     # Per-generation audit event. Gated by $script:LogInfoToEventLog (off by
     # default) so it does not flood the AR event log in normal operation.

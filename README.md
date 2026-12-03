@@ -54,7 +54,8 @@ adjust the call in that handler to change behaviour for your
 installation.
 
 - **`-NumberOfWords`** &mdash; _Default: `3`._
-  Number of words in the passphrase (&ge; 1).
+  Minimum number of words in the passphrase (&ge; 1). Further words are
+  appended when needed to reach `-MinimumLength`.
 
 - **`-WordSeparator`** &mdash; _Default: `-`._
   String inserted between words.
@@ -63,7 +64,15 @@ installation.
   Title-case each word.
 
 - **`-IncludeNumber`** &mdash; _Default: `$true`._
-  Append a single random digit (0&ndash;9) to one of the words.
+  Append a single random digit (0&ndash;9) to one of the initial words.
+  Words added to meet `-MinimumLength` do not receive another digit.
+
+- **`-MinimumLength`** &mdash; _Default: `0`._
+  Minimum character length of the finished passphrase, counting the
+  separator and the optional digit (0&ndash;256). `0` keeps exactly
+  `-NumberOfWords` words. `onGetEffectivePolicy` passes `14`; set that
+  argument to the minimum password length of the domain policy or
+  fine-grained password settings object for the target OUs.
 
 - **`-WordListRefreshIntervalDays`** &mdash; _Default: `30`._
   How often (in days) the cached wordlist is re-fetched from the EFF
@@ -130,8 +139,9 @@ the raw entropy is roughly:
 - +log&#8322;(3) &asymp; 1.6 bits from the choice of which word the digit
   attaches to
 
-&asymp; 43.7 bits total. Increase `-NumberOfWords` for more entropy
-(each additional word adds ~12.9 bits).
+&asymp; 43.7 bits total when the passphrase stays at 3 words. Each word
+appended to reach `-MinimumLength` adds ~12.9 bits. Increase
+`-NumberOfWords` to raise that floor.
 
 ## AI-generated content
 

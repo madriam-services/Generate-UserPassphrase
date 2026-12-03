@@ -3,15 +3,20 @@
   "tasks": [
     {
       "label": "Sign PowerShell script",
-      "detail": "Signs the selected .ps1 file with the first available code-signing certificate in CurrentUser\\My using SHA-256 and a timestamp server.",
+      "detail": "Authenticode-signs the selected .ps1 file with signtool, certificate 3e14dc4c5d77f124c243597d30eef0b79ae27ff8, SHA-256, and SSL.com's RFC 3161 timestamp server.",
       "type": "process",
-      "command": "pwsh",
+      "command": "C:\\Program Files (x86)\\Windows Kits\\10\\bin\\10.0.19041.0\\x64\\signtool.exe",
       "args": [
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-Command",
-        "$cert = Get-ChildItem Cert:\\CurrentUser\\My -CodeSigningCert | Select-Object -First 1; if (-not $cert) { throw 'No code-signing certificate found in CurrentUser\\My.' }; Set-AuthenticodeSignature -FilePath '${workspaceFolder}\\${input:scriptToSign}' -Certificate $cert -TimestampServer 'http://timestamp.digicert.com' -HashAlgorithm SHA256 -IncludeChain NotRoot"
+        "sign",
+        "/fd",
+        "SHA256",
+        "/sha1",
+        "3e14dc4c5d77f124c243597d30eef0b79ae27ff8",
+        "/tr",
+        "http://ts.ssl.com",
+        "/td",
+        "SHA256",
+        "${workspaceFolder}\\${input:scriptToSign}"
       ],
       "presentation": {
         "reveal": "always",

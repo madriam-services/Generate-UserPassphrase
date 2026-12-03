@@ -1,5 +1,26 @@
 # Release notes
 
+## v1.1.0 &mdash; Minimum passphrase length
+
+`New-Password` accepts `-MinimumLength`. When the words chosen for the
+passphrase are shorter than that length, further words are appended
+until the finished passphrase complies. `onGetEffectivePolicy` passes
+`14`; set that argument to the minimum password length enforced on the
+target OUs.
+
+### GitHub release description (one line)
+
+> Append words until a generated passphrase meets a minimum length.
+
+### Highlights
+
+- New `-MinimumLength` parameter (0&ndash;256). `0` keeps exactly
+  `-NumberOfWords` words.
+- The optional digit is still attached once, to one of the original
+  words. Words added to meet the minimum do not receive another digit.
+- `onGetEffectivePolicy` requests a passphrase of at least 14 characters.
+- `$script:ScriptVersion` is `1.1.0`.
+
 ## v1.0.0 &mdash; Initial public release
 
 First public release of `Generate-UserPassphrase` for One Identity Active
@@ -47,7 +68,7 @@ value is delivered exclusively through the Active Roles
 ### Versioning and integrity
 
 - Running version is exposed as `$script:ScriptVersion` (currently
-  `1.0.0`).
+  `1.1.0`).
 - `checksums.txt` lists the SHA-256 hash of every `.ps1` file in the
   release. Regenerate with the **Update checksums** VS Code task.
 - `Generate-UserPassphrase.ps1` is Authenticode-signed before release.
